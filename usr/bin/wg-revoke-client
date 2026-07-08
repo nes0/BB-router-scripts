@@ -1,0 +1,103 @@
+#!/bin/sh
+#
+# Revoke a WireGuard client.
+#
+# Removes the generated client files and optionally removes
+# the corresponding peer from the router configuration.
+#
+
+CLIENTDIR=/etc/wireguard/clients
+
+[ $# -eq 1 ] || {
+    echo "Usage:"
+    echo "    wg-revoke-client <client-id>"
+    exit 1
+}
+
+ID="$1"
+
+CONF="$CLIENTDIR/$ID.conf"
+KEY="$CLIENTDIR/$ID.key"
+PUB="$CLIENTDIR/$ID.pub"
+ADD="$CLIENTDIR/$ID.add-peer"
+
+[ -f "$PUB" ] || {
+    echo "Client '$ID' not found."
+    exit 1
+}
+
+PUBKEY=$(cat "$PUB")
+
+echo
+echo "Client:"
+echo "    $ID"
+
+echo
+echo "Searching configured peers..."
+
+PEER=""
+
+for SECTION in $(uci show network | grep '=wireguard_wg0' | cut -d= -f1)
+do
+    KEY=$(uci -q get "$SECTION.public_key")
+
+    if [ "$KEY" = "$PUBKEY" ]; then
+        PEER="$SECTION"
+        break
+    fi
+done
+
+if [ -n "$PEER" ]; then
+    echo
+    echo "Matching peer found:"
+    echo "    $PEER"
+
+    printf "\nRemove peer from router? [y/N] "
+    read ANSWER
+
+    case "$ANSWER" in
+        y|Y)
+
+            uci delete "$PEER"
+            uci commit network
+            ifup wg0
+
+            echo "Peer removed."
+
+            ;;
+
+        *)
+
+            echo "Peer left unchanged."
+
+            ;;
+    esac
+else
+    echo
+    echo "No matching peer found."
+fi
+
+printf "\nDelete client files? [y/N] "
+read ANSWER
+
+case "$ANSWER" in
+    y|Y)
+
+        rm -f \
+            "$CONF" \
+            "$KEY" \
+            "$PUB" \
+            "$ADD"
+
+        echo
+        echo "Client files deleted."
+
+        ;;
+
+    *)
+
+        echo
+        echo "Nothing deleted."
+
+        ;;
+esac

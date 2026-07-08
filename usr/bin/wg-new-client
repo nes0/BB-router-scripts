@@ -1,0 +1,190 @@
+#!/bin/sh
+#
+# wg-new-client
+#
+# Generate a new WireGuard client configuration.
+#
+# Does NOT modify the router configuration.
+# The administrator should add the peer in LuCI using
+# the values displayed at the end.
+#
+
+set -e
+
+CLIENTDIR=/etc/wireguard/clients
+SERVERPUB=/etc/wireguard/server.pub
+SITECONF=/etc/site.conf
+
+mkdir -p "$CLIENTDIR"
+
+#
+# Read common configuration
+#
+if [ ! -r "$SITECONF" ]; then
+    echo "ERROR: Cannot read $SITECONF"
+    exit 1
+fi
+
+. "$SITECONF"
+
+
+#
+# Required variables
+#
+: "${CFG_WG_ENDPOINT:?Missing CFG_WG_ENDPOINT in common.conf}"
+: "${CFG_WG_PORT:=51820}"
+
+#
+# Check server public key
+#
+if [ ! -f "$SERVERPUB" ]; then
+    echo "ERROR: Server public key not found:"
+    echo "  $SERVERPUB"
+    exit 1
+fi
+
+SERVER_PUBLIC_KEY=$(cat "$SERVERPUB")
+
+echo
+printf "Client name: "
+read CLIENT_NAME
+
+[ -n "$CLIENT_NAME" ] || {
+    echo "Cancelled."
+    exit 1
+}
+
+#
+# Safe filename
+#
+CLIENT_ID=$(
+    printf '%s' "$CLIENT_NAME" |
+    sed '
+        s/^ *//
+        s/ *$//
+        y/ABCDEFGHIJKLMNOPQRSTUVWXYZ/abcdefghijklmnopqrstuvwxyz/
+        s/[^a-z0-9]/-/g
+        s/--*/-/g
+        s/^-//
+        s/-$//
+    '
+)
+
+CLIENT_CONF="$CLIENTDIR/$CLIENT_ID.conf"
+CLIENT_KEY="$CLIENTDIR/$CLIENT_ID.key"
+CLIENT_PUB="$CLIENTDIR/$CLIENT_ID.pub"
+
+if [ -e "$CLIENT_CONF" ]; then
+    echo
+    echo "ERROR: Client already exists."
+    exit 1
+fi
+
+#
+# Allocate next free VPN address
+#
+
+USED="$(
+    grep -h '^Address *= *10\.8\.0\.' "$CLIENTDIR"/*.conf 2>/dev/null |
+    sed 's/.*10\.8\.0\.\([0-9]*\).*/\1/' |
+    sort -n
+)"
+
+NEXT=2
+
+while echo "$USED" | grep -qx "$NEXT"
+do
+    NEXT=$((NEXT+1))
+done
+
+VPNADDR="$CFG_WG_PREFIX.$NEXT"
+
+echo
+echo "Generating key pair..."
+
+umask 077
+wg genkey | tee "$CLIENT_KEY" | wg pubkey > "$CLIENT_PUB"
+
+PRIVATE_KEY=$(cat "$CLIENT_KEY")
+PUBLIC_KEY=$(cat "$CLIENT_PUB")
+
+echo "Creating client configuration..."
+
+DATE=$(date '+%Y-%m-%d')
+
+cat > "$CLIENT_CONF" <<EOF
+# Client: $CLIENT_NAME
+# Generated: $DATE
+# VPN Address: $VPNADDR
+
+[Interface]
+PrivateKey = $PRIVATE_KEY
+Address = $VPNADDR/24
+DNS = ${CFG_WG_DNS}
+
+[Peer]
+PublicKey = $SERVER_PUBLIC_KEY
+Endpoint = ${CFG_WG_ENDPOINT}:${CFG_WG_PORT}
+AllowedIPs = ${CFG_WG_CLIENT_ROUTES}
+PersistentKeepalive = ${CFG_WG_KEEPALIVE}
+EOF
+
+chmod 600 "$CLIENT_CONF" "$CLIENT_KEY"
+
+ADDPEER="$CLIENTDIR/$CLIENT_ID.add-peer"
+
+cat > "$ADDPEER" <<EOF
+#!/bin/sh
+#
+# Add WireGuard peer for $CLIENT_NAME
+#
+
+uci add network wireguard_wg0
+uci set network.@wireguard_wg0[-1].description='$CLIENT_NAME'
+uci set network.@wireguard_wg0[-1].public_key='$PUBLIC_KEY'
+uci add_list network.@wireguard_wg0[-1].allowed_ips='$VPNADDR/32'
+uci set network.@wireguard_wg0[-1].persistent_keepalive='$CFG_WG_KEEPALIVE'
+uci commit network
+ifup wg0
+echo
+echo "Peer added successfully."
+EOF
+
+chmod 700 "$ADDPEER"
+
+echo
+echo "============================================================"
+echo "Client created successfully"
+echo "============================================================"
+echo
+echo "Name          : $CLIENT_NAME"
+echo "Client ID     : $CLIENT_ID"
+echo "VPN Address   : $VPNADDR"
+echo
+echo "Files created:"
+echo
+echo "    $CLIENT_CONF"
+echo "    $CLIENT_KEY"
+echo "    $CLIENT_PUB"
+echo "    $ADDPEER"
+echo
+echo "------------------------------------------------------------"
+echo
+echo "To add the peer to the router:"
+echo
+echo "    sh $ADDPEER"
+echo
+echo "or add it manually in LuCI:"
+echo
+echo "    Network -> Interfaces -> wg0 -> Peers"
+echo
+echo "------------------------------------------------------------"
+echo
+echo "Scan this QR code with the WireGuard app:"
+echo
+
+qrencode -t ANSIUTF8 < "$CLIENT_CONF"
+
+echo
+echo "Done."
+echo

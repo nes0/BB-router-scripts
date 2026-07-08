@@ -1,0 +1,115 @@
+# ============================================================
+# /etc/config/network
+#
+# Device: BT Home Hub 5A (HH5a)
+# OpenWrt: 24.10.4
+# Role: Access Point
+#
+# Ports:
+# WAN  -> Unused
+# LAN1 -> Tagged trunk
+# LAN2 -> Tagged trunk
+# LAN3 -> Untagged VLAN99 (Admin)
+# LAN4 -> Untagged VLAN99 (Admin)
+#
+# Only Infrastructure VLAN has an IP address.
+# DHCP server and firewall are disabled on APs.
+# ============================================================
+
+config interface 'loopback'
+    option device 'lo'
+    option proto 'static'
+    option ipaddr '127.0.0.1'
+    option netmask '255.0.0.0'
+    config globals 'globals'
+    option ula_prefix 'fd52:99:99::/48'
+config device
+    option name 'br-lan'
+    option type 'bridge'
+    option stp '1'
+    option igmp_snooping '1'
+    list ports 'lan1'
+    list ports 'lan2'
+    list ports 'lan3'
+    list ports 'lan4'
+
+#
+# VLAN 10 - Home
+#
+config bridge-vlan
+    option device 'br-lan'
+    option vlan '10'
+    list ports 'lan1:t'
+    list ports 'lan2:t'
+
+#
+# VLAN 20 - IoT
+#
+config bridge-vlan
+    option device 'br-lan'
+    option vlan '20'
+    list ports 'lan1:t'
+    list ports 'lan2:t'
+
+#
+# VLAN 30 - Guest
+#
+config bridge-vlan
+    option device 'br-lan'
+    option vlan '30'
+    list ports 'lan1:t'
+    list ports 'lan2:t'
+
+#
+# VLAN 40 - Lab
+#
+config bridge-vlan
+    option device 'br-lan'
+    option vlan '40'
+    list ports 'lan1:t'
+    list ports 'lan2:t'
+
+#
+# VLAN 99 - Infrastructure
+#
+config bridge-vlan
+    option device 'br-lan'
+    option vlan '99'
+    list ports 'lan1:t'
+    list ports 'lan2:t'
+    list ports 'lan3:u*'
+    list ports 'lan4:u*'
+
+#
+# Infrastructure management interface.
+# Change IP on each AP.
+#
+config interface 'infra'
+    option device 'br-lan.99'
+    option proto 'static'
+    option ipaddr 'CFG_INFRA_IP'
+    option netmask '255.255.255.0'
+    option gateway '192.168.99.1'
+    list dns '192.168.99.1'
+
+#
+# Create bridge devices for Wi-Fi attachment.
+# No IP addresses required.
+#
+config interface 'home'
+    option device 'br-lan.10'
+    option proto 'none'
+config interface 'iot'
+    option device 'br-lan.20'
+    option proto 'none'
+config interface 'guest'
+    option device 'br-lan.30'
+    option proto 'none'
+config interface 'lab'
+    option device 'br-lan.40'
+    option proto 'none'
+
+#
+# No interface required for VLAN99 Wi-Fi because
+# admin SSID attaches directly to 'infra'.
+#

@@ -1,0 +1,205 @@
+# ============================================================
+# /etc/config/dhcp
+#
+# BT Home Hub 5A
+# OpenWrt 24.10.4
+# Role: Router
+#
+# Dual-stack IPv4/IPv6
+#
+# VLANs
+# -----
+# home   = 192.168.10.0/24
+# iot    = 192.168.20.0/24
+# guest  = 192.168.30.0/24
+# lab    = 192.168.40.0/24
+# infra  = 192.168.99.0/24
+#
+# IPv6
+# ----
+# DHCPv6 and SLAAC enabled on all VLANs.
+# Prefixes are delegated automatically by
+# the ISP via DHCPv6 Prefix Delegation.
+# ============================================================
+
+
+# ============================================================
+# dnsmasq
+# ============================================================
+#
+config dnsmasq
+    option domainneeded '1'
+    option boguspriv '1'
+    option filterwin2k '0'
+    option localise_queries '1'
+    option rebind_protection '1'
+    option rebind_localhost '1'
+    option local '/lan/'
+    option domain 'lan'
+    option expandhosts '1'
+    option cachesize '10000'
+    option authoritative '1'
+    option readethers '1'
+    option leasefile '/tmp/dhcp.leases'
+    option resolvfile '/tmp/resolv.conf.d/resolv.conf.auto'
+    option localservice '1'
+
+    # Enable if you want local hostnames available across all VLANs.
+    option nonwildcard '1'
+
+
+# ============================================================
+# DHCP Server - HOME
+# ============================================================
+#
+config dhcp 'home'
+    option interface 'home'
+    option start '100'
+    option limit '100'
+    option leasetime '24h'
+
+    # IPv6
+    option dhcpv6 'server'
+    option ra 'server'
+    option ra_management '1'
+
+#
+# ============================================================
+# DHCP Server - IOT
+# ============================================================
+#
+config dhcp 'iot'
+    option interface 'iot'
+    option start '100'
+    option limit '100'
+    option leasetime '24h'
+    option dhcpv6 'server'
+    option ra 'server'
+    option ra_management '1'
+
+#
+# ============================================================
+# DHCP Server - GUEST
+# ============================================================
+#
+config dhcp 'guest'
+    option interface 'guest'
+    option start '100'
+    option limit '100'
+    option leasetime '1h'
+    option dhcpv6 'server'
+    option ra 'server'
+    option ra_management '1'
+
+#
+# ============================================================
+# DHCP Server - LAB
+# ============================================================
+#
+config dhcp 'lab'
+    option interface 'lab'
+    option start '100'
+    option limit '100'
+    option leasetime '24h'
+    option dhcpv6 'server'
+    option ra 'server'
+    option ra_management '1'
+
+#
+# ============================================================
+# DHCP Server - INFRASTRUCTURE
+# ============================================================
+#
+config dhcp 'infra'
+    option interface 'infra'
+    option start '100'
+    option limit '50'
+    option leasetime '7d'
+    option dhcpv6 'server'
+    option ra 'server'
+    option ra_management '1'
+
+#
+# ============================================================
+# WAN
+# ============================================================
+#
+config dhcp 'wan'
+    option interface 'wan'
+    option ignore '1'
+    config dhcp 'wan6'
+    option interface 'wan6'
+    option ignore '1'
+
+#
+# ============================================================
+# Static Infrastructure Addresses
+#
+# Suggested allocations:
+#
+# 192.168.99.1   Router
+# 192.168.99.2   AP2
+# 192.168.99.3   AP3
+# 192.168.99.10  Managed switch
+# 192.168.99.20  NAS
+# ============================================================
+#
+#
+# Example static lease:
+#
+# config host
+# option name 'nas'
+# option mac 'AA:BB:CC:DD:EE:FF'
+# option ip '192.168.99.20'
+# option duid '0001000123456789AABBCCDDEEFF'
+#
+# ============================================================
+# Optional DNS entries
+# ============================================================
+#
+config domain
+    option name 'router'
+    option ip '192.168.99.1'
+config domain
+    option name 'ap2'
+    option ip '192.168.99.2'
+config domain
+    option name 'ap3'
+    option ip '192.168.99.3'
+config domain
+    option name 'ap4'
+    option ip '192.168.99.4'
+config domain
+    option name 'ap5'
+    option ip '192.168.99.5'
+config domain
+    option name 'ap6'
+    option ip '192.168.99.6'
+
+#
+# ============================================================
+# Notes
+# ============================================================
+#
+# Home:
+# 192.168.10.100-199
+#
+# IoT:
+# 192.168.20.100-199
+#
+# Guest:
+# 192.168.30.100-199
+#
+# Lab:
+# 192.168.40.100-199
+#
+# Infrastructure:
+# 192.168.99.100-149
+#
+# Infrastructure addresses below .100 are reserved
+# for static assignments.
+#
+# IPv6 prefixes are delegated automatically from
+# the ISP and assigned to each VLAN by OpenWrt.
+#
+# ============================================================

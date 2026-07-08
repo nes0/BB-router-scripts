@@ -1,0 +1,19 @@
+#!/bin/sh
+
+set -e
+
+DEVICE="$1"
+
+case "$DEVICE" in
+    router|ap2|ap3)
+        ;;
+    *)
+        echo "Usage: $0 {router|ap2|ap3}"
+        exit 1
+        ;;
+esac
+
+cd /etc/site
+ln -sfn "${DEVICE}.conf" thisbox.conf
+
+echo "Selected $DEVICE"

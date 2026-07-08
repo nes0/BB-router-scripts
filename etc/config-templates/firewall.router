@@ -1,0 +1,375 @@
+# ============================================================
+# /etc/config/firewall
+#
+# BT Home Hub 5A
+# OpenWrt 24.10.4
+# Role: Router
+#
+# Dual stack IPv4 / IPv6
+# WireGuard road-warrior VPN
+# Inter-VLAN isolation
+#
+# VLANs
+# -----
+# home   = VLAN10
+# iot    = VLAN20
+# guest  = VLAN30
+# lab    = VLAN40
+# infra  = VLAN99
+#
+# WireGuard clients may access:
+# - Home
+# - Infrastructure
+#
+# WireGuard clients may NOT access:
+# - IoT
+# - Guest
+# - Lab
+# ============================================================
+
+config defaults
+    option syn_flood '1'
+    option input 'REJECT'
+    option output 'ACCEPT'
+    option forward 'REJECT'
+    option flow_offloading '1'
+    option flow_offloading_hw '1'
+
+#
+# ============================================================
+# WAN
+# ============================================================
+#
+config zone
+    option name 'wan'
+    list network 'wan'
+    list network 'wan6'
+    list network 'wwan'
+    option input 'REJECT'
+    option output 'ACCEPT'
+    option forward 'REJECT'
+    option masq '1'
+    option mtu_fix '1'
+
+#
+# ============================================================
+# HOME
+# ============================================================
+#
+config zone
+    option name 'home'
+    list network 'home'
+    option input 'ACCEPT'
+    option output 'ACCEPT'
+    option forward 'REJECT'
+
+#
+# ============================================================
+# IOT
+# ============================================================
+#
+config zone
+    option name 'iot'
+    list network 'iot'
+    option input 'REJECT'
+    option output 'ACCEPT'
+    option forward 'REJECT'
+
+#
+# ============================================================
+# GUEST
+# ============================================================
+#
+config zone
+    option name 'guest'
+    list network 'guest'
+    option input 'REJECT'
+    option output 'ACCEPT'
+    option forward 'REJECT'
+
+#
+# ============================================================
+# LAB
+# ============================================================
+#
+config zone
+    option name 'lab'
+    list network 'lab'
+    option input 'ACCEPT'
+    option output 'ACCEPT'
+    option forward 'REJECT'
+
+#
+# ============================================================
+# INFRASTRUCTURE
+# ============================================================
+#
+config zone
+    option name 'infra'
+    list network 'infra'
+    option input 'ACCEPT'
+    option output 'ACCEPT'
+    option forward 'REJECT'
+
+#
+# ============================================================
+# WIREGUARD
+# ============================================================
+#
+config zone
+    option name 'wg'
+    list network 'wg0'
+    option input 'ACCEPT'
+    option output 'ACCEPT'
+    option forward 'REJECT'
+
+#
+# ============================================================
+# INTERNET ACCESS
+# ============================================================
+#
+config forwarding
+    option src 'home'
+    option dest 'wan'
+config forwarding
+    option src 'iot'
+    option dest 'wan'
+config forwarding
+    option src 'guest'
+    option dest 'wan'
+config forwarding
+    option src 'lab'
+    option dest 'wan'
+config forwarding
+    option src 'infra'
+    option dest 'wan'
+
+#
+# ============================================================
+# WIREGUARD ACCESS
+# ============================================================
+#
+config forwarding
+    option src 'wg'
+    option dest 'home'
+config forwarding
+    option src 'wg'
+    option dest 'infra'
+
+#
+# ============================================================
+# ALLOW DHCP RENEW
+# ============================================================
+#
+config rule
+    option name 'Allow-DHCP-Renew'
+    option src 'wan'
+    option proto 'udp'
+    option dest_port '68'
+    option family 'ipv4'
+    option target 'ACCEPT'
+
+#
+# ============================================================
+# ALLOW PING
+# ============================================================
+#
+config rule
+    option name 'Allow-Ping'
+    option src 'wan'
+    option proto 'icmp'
+    option family 'ipv4'
+    list icmp_type 'echo-request'
+    option target 'ACCEPT'
+
+#
+# ============================================================
+# IPv6 ICMP
+# Required for proper IPv6 operation.
+# ============================================================
+#
+config rule
+    option name 'Allow-ICMPv6'
+    option src 'wan'
+    option proto 'icmp'
+    option family 'ipv6'
+    list icmp_type 'echo-request'
+    list icmp_type 'echo-reply'
+    list icmp_type 'destination-unreachable'
+    list icmp_type 'packet-too-big'
+    list icmp_type 'time-exceeded'
+    list icmp_type 'bad-header'
+    list icmp_type 'unknown-header-type'
+    list icmp_type 'router-solicitation'
+    list icmp_type 'neighbour-solicitation'
+    list icmp_type 'router-advertisement'
+    list icmp_type 'neighbour-advertisement'
+    option limit '1000/sec'
+    option target 'ACCEPT'
+
+#
+# ============================================================
+# DHCPv6 / Prefix Delegation
+# ============================================================
+#
+config rule
+    option name 'Allow-DHCPv6'
+    option src 'wan'
+    option proto 'udp'
+    option family 'ipv6'
+    option src_ip 'fc00::/6'
+    option dest_ip 'fc00::/6'
+    option dest_port '546'
+    option target 'ACCEPT'
+
+#
+# ============================================================
+# IPSec passthrough
+# ============================================================
+#
+config rule
+    option name 'Allow-IPSec-ESP'
+    option src 'wan'
+    option proto 'esp'
+    option target 'ACCEPT'
+config rule
+    option name 'Allow-ISAKMP'
+    option src 'wan'
+    option dest_port '500'
+    option proto 'udp'
+    option target 'ACCEPT'
+
+#
+# ============================================================
+# WireGuard Server
+# ============================================================
+#
+config rule
+    option name 'Allow-WireGuard-Inbound'
+    option src 'wan'
+    option proto 'udp'
+    option dest_port 'CFG_WG_PORT'
+    option target 'ACCEPT'
+
+#
+# ============================================================
+# Management access
+# Only Infrastructure VLAN and WireGuard may
+# access LuCI and SSH.
+# ============================================================
+#
+#
+# Infrastructure -> Router management
+#
+config rule
+    option name 'Infra-Allow-SSH'
+    option src 'infra'
+    option proto 'tcp'
+    option dest_port '22'
+    option target 'ACCEPT'
+
+config rule
+    option name 'Infra-Allow-HTTPS'
+    option src 'infra'
+    option proto 'tcp'
+    option dest_port '443'
+    option target 'ACCEPT'
+
+config rule
+    option name 'Infra-Allow-HTTP'
+    option src 'infra'
+    option proto 'tcp'
+    option dest_port '80'
+    option target 'ACCEPT'
+
+#
+# WireGuard -> Router management
+#
+config rule
+    option name 'WG-Allow-SSH'
+    option src 'wg'
+    option proto 'tcp'
+    option dest_port '22'
+    option target 'ACCEPT'
+
+config rule
+    option name 'WG-Allow-HTTPS'
+    option src 'wg'
+    option proto 'tcp'
+    option dest_port '443'
+    option target 'ACCEPT'
+
+config rule
+    option name 'WG-Allow-HTTP'
+    option src 'wg'
+    option proto 'tcp'
+    option dest_port '80'
+    option target 'ACCEPT'
+
+#
+# Explicitly block management from other VLANs.
+# These are not strictly necessary because the
+# firewall defaults to REJECT, but they make the
+# policy self-documenting.
+#
+
+config rule
+    option name 'Block-Home-Management'
+    option src 'home'
+    option proto 'tcp'
+    option dest_port '22 80 443'
+    option target 'REJECT'
+
+config rule
+    option name 'Block-IoT-Management'
+    option src 'iot'
+    option proto 'tcp'
+    option dest_port '22 80 443'
+    option target 'REJECT'
+
+config rule
+    option name 'Block-Guest-Management'
+    option src 'guest'
+    option proto 'tcp'
+    option dest_port '22 80 443'
+    option target 'REJECT'
+
+config rule
+    option name 'Block-Lab-Management'
+    option src 'lab'
+    option proto 'tcp'
+    option dest_port '22 80 443'
+    option target 'REJECT'
+
+
+#
+# ============================================================
+# Optional mDNS reflection.
+#
+# Uncomment if you need Chromecast,
+# AirPrint, Sonos etc. across VLANs.
+# ============================================================
+#
+config rule
+    option name 'Allow-mDNS'
+    option src 'home'
+    option dest 'iot'
+    option proto 'udp'
+    option dest_port '5353'
+    option target 'ACCEPT'
+
+
+# ============================================================
+# Optional Lab access to Home.
+#
+# Uncomment if desired.
+# ============================================================
+#
+# config forwarding
+# option src 'lab'
+# option dest 'home'
+#
+
+# ============================================================
+# Everything else is blocked by default.
+# ============================================================

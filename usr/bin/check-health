@@ -1,0 +1,129 @@
+#!/bin/sh
+
+#
+# check-health
+#
+# Sets front panel power LED according to health:
+#
+# Router healthy : green
+# AP healthy     : blue
+# Fault          : red
+#
+# When a fault is detected, the script remains running and
+# checks every 5 seconds until connectivity is restored.
+#
+
+SITE_CONF=/etc/site.conf
+ROLE_CONF=/etc/site/thisbox.conf
+
+
+#
+# Avoid multiple copies
+#
+PIDFILE=/var/run/check-health.pid
+
+if [ -f "$PIDFILE" ]; then
+    kill -0 "$(cat "$PIDFILE")" 2>/dev/null && exit 0
+fi
+
+echo $$ > "$PIDFILE"
+trap 'rm -f "$PIDFILE"' EXIT
+
+
+#
+# Load configuration.
+#
+
+[ -f "$SITE_CONF" ] && . "$SITE_CONF"
+[ -f "$ROLE_CONF" ] && . "$ROLE_CONF"
+
+ROLE="${CFG_ROLE:-ap}"
+
+#
+# LED helpers
+#
+
+led_on() {
+    echo 1 > "/sys/class/leds/$1/brightness"
+}
+
+led_off() {
+    echo 0 > "/sys/class/leds/$1/brightness"
+}
+
+set_router_led() {
+    led_off red:power
+    led_off blue:power
+    led_on green:power
+}
+
+set_ap_led() {
+    led_off red:power
+    led_off green:power
+    led_on blue:power
+}
+
+set_fault_led() {
+    led_off green:power
+    led_off blue:power
+    led_on red:power
+}
+
+restore_normal_led() {
+    if [ "$ROLE" = "router" ]; then
+        set_router_led
+    else
+        set_ap_led
+    fi
+}
+
+#
+# Connectivity checks
+#
+
+router_healthy() {
+    if ! ifstatus wan | grep -q '"up": true'; then
+        return 1
+    fi
+
+    ping -c1 -W2 1.1.1.1 >/dev/null 2>&1
+}
+
+ap_healthy() {
+    [ -r /sys/class/net/lan1/carrier ] || return 1
+    [ "$(cat /sys/class/net/lan1/carrier)" = "1" ]
+}
+
+healthy() {
+    if [ "$ROLE" = "router" ]; then
+        router_healthy
+    else
+        ap_healthy
+    fi
+}
+
+#
+# Main logic
+#
+
+if healthy; then
+    restore_normal_led
+    exit 0
+fi
+
+logger -t check-health "Connectivity lost"
+set_fault_led
+
+#
+# Poll every 5 seconds until restored.
+#
+
+while :; do
+    sleep 5
+
+    if healthy; then
+        logger -t check-health "Connectivity restored"
+        restore_normal_led
+        exit 0
+    fi
+done

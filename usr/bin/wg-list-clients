@@ -1,0 +1,27 @@
+#!/bin/sh
+#
+# List issued WireGuard clients.
+#
+
+CLIENTDIR=/etc/wireguard/clients
+
+printf "%-20s %-12s\n" "Client ID" "VPN Address"
+printf "%-20s %-12s\n" "--------------------" "-----------"
+
+FOUND=0
+
+for CONF in "$CLIENTDIR"/*.conf
+do
+    [ -f "$CONF" ] || continue
+
+    FOUND=1
+
+    ID=$(basename "$CONF" .conf)
+
+    ADDR=$(grep '^Address' "$CONF" | cut -d= -f2 | xargs | cut -d/ -f1)
+
+    printf "%-20s %-12s\n" "$ID" "$ADDR"
+
+done
+
+[ "$FOUND" -eq 1 ] || echo "No clients found."

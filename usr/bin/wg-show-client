@@ -1,0 +1,35 @@
+#!/bin/sh
+#
+# Display a client's configuration and QR code.
+#
+
+CLIENTDIR=/etc/wireguard/clients
+
+[ $# -eq 1 ] || {
+    echo "Usage:"
+    echo "    wg-show-client <client-id>"
+    exit 1
+}
+
+CONF="$CLIENTDIR/$1.conf"
+
+[ -f "$CONF" ] || {
+    echo "Client '$1' not found."
+    exit 1
+}
+
+echo
+echo "============================================================"
+echo
+
+cat "$CONF"
+
+echo
+echo "============================================================"
+echo
+echo "QR Code:"
+echo
+
+qrencode -t ANSIUTF8 < "$CONF"
+
+echo

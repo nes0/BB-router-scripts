@@ -1,0 +1,26 @@
+config system
+        option hostname 'CFG_HOSTNAME'
+        option timezone 'CFG_TIMEZONE'
+        option zonename 'CFG_ZONENAME'
+
+config led
+        option name 'AP Power'
+        option sysfs 'blue:power'
+        option trigger 'default-on'
+
+config led
+        option name 'Trunk Link'
+        option sysfs 'green:broadband'
+        option trigger 'netdev'
+        option dev 'lan1'
+        list mode 'link'
+
+config led
+        option name '5GHz Activity'
+        option sysfs 'green:wireless'
+        option trigger 'phy0tpt'
+
+config led
+        option name '2.4GHz Activity'
+        option sysfs 'blue:wireless'
+        option trigger 'phy1tpt'

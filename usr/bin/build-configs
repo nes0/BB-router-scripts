@@ -1,0 +1,144 @@
+#!/bin/sh
+
+#
+# Generate OpenWrt configs from templates.
+#
+# Usage:
+#
+# build-configs router
+# build-configs ap2
+# build-configs ap3
+#
+
+set -eu
+
+TEMPLATE_DIR=/etc/config-templates
+SITE_DIR=/etc/site
+COMMON_FILE=/etc/site.conf
+CONFIG_DIR=/etc/config
+
+usage() {
+    echo "Usage: $0 {router|ap2|ap3}"
+    exit 1
+}
+
+[ $# -eq 1 ] || usage
+
+DEPLOYMENT="$1"
+
+case "$DEPLOYMENT" in
+    router|ap2|ap3)
+        ;;
+    *)
+        usage
+        ;;
+    esac
+
+DEVICE_FILE="${SITE_DIR}/${DEPLOYMENT}.conf"
+
+if [ ! -f "$COMMON_FILE" ]; then
+    echo "Missing $COMMON_FILE"
+    exit 1
+fi
+
+if [ ! -f "$DEVICE_FILE" ]; then
+    echo "Missing $DEVICE_FILE"
+    exit 1
+fi
+
+#
+# Export all variables from config files.
+#
+set -a
+. "$COMMON_FILE"
+. "$DEVICE_FILE"
+set +a
+
+#
+# Automatically populate WireGuard private key from file
+# if the variable is not already defined.
+#
+
+if [ -z "${CFG_WG_PRIVATE_KEY:-}" ] && [ -f /etc/wireguard/server.key ]; then
+    CFG_WG_PRIVATE_KEY="$(cat /etc/wireguard/server.key)"
+    export CFG_WG_PRIVATE_KEY
+fi
+
+generate() {
+    src="$1"
+    dst="$2"
+    tmp="$(mktemp)"
+    cp "$src" "$tmp"
+
+    env | grep '^CFG_' | while IFS='=' read -r key value; do
+        esc=$(printf '%s\n' "$value" | sed 's/[\/&]/\\&/g')
+        sed -i "s|${key}|${esc}|g" "$tmp"
+    done
+
+    mv "$tmp" "$dst"
+    chmod 600 "$dst"
+}
+
+echo
+echo "Building configuration for ${DEPLOYMENT}"
+echo
+
+#
+# Common files.
+#
+generate "${TEMPLATE_DIR}/wireless.common" "${CONFIG_DIR}/wireless"
+# generate "${TEMPLATE_DIR}/uhttpd.common" "${CONFIG_DIR}/uhttpd"
+generate "${TEMPLATE_DIR}/dropbear.common" "${CONFIG_DIR}/dropbear"
+
+#
+# Role-specific files.
+#
+if [ "${CFG_ROLE}" = "router" ]; then
+    generate "${TEMPLATE_DIR}/network.router" "${CONFIG_DIR}/network"
+    generate "${TEMPLATE_DIR}/dhcp.router" "${CONFIG_DIR}/dhcp"
+    generate "${TEMPLATE_DIR}/firewall.router" "${CONFIG_DIR}/firewall"
+    generate "${TEMPLATE_DIR}/system.router" "${CONFIG_DIR}/system"
+else
+    generate "${TEMPLATE_DIR}/network.ap" "${CONFIG_DIR}/network"
+    generate "${TEMPLATE_DIR}/dhcp.ap" "${CONFIG_DIR}/dhcp"
+    generate "${TEMPLATE_DIR}/firewall.ap" "${CONFIG_DIR}/firewall"
+    generate "${TEMPLATE_DIR}/system.ap" "${CONFIG_DIR}/system"
+fi
+
+cp /rom/etc/config/uhttpd /etc/config/uhttpd
+
+# Restrict LuCI to the infrastructure VLAN
+uci del uhttpd.main.listen_http
+uci del uhttpd.main.listen_https
+uci add_list uhttpd.main.listen_http="${CFG_INFRA_IP}:80"
+uci add_list uhttpd.main.listen_http="[::]:80"
+uci add_list uhttpd.main.listen_https="${CFG_INFRA_IP}:443"
+uci add_list uhttpd.main.listen_https="[::]:443"
+
+# Remove obsolete Lua handler
+uci -q del uhttpd.main.lua_prefix
+
+# Enable ubus for LuCI
+uci set uhttpd.main.ubus_prefix='/ubus'
+
+uci commit uhttpd
+
+# Install check-health cron job
+CRONFILE=/etc/crontabs/root
+
+grep -q '/usr/local/bin/check-health' "$CRONFILE" 2>/dev/null || {
+    echo '*/5 * * * * /usr/local/bin/check-health >/dev/null 2>&1' >> "$CRONFILE"
+}
+# Reload cron
+/etc/init.d/cron restart
+
+echo
+echo "Configuration generated."
+echo
+echo "Apply with:"
+echo
+echo "    service network restart"
+echo "    wifi reload"
+echo
+echo "or simply reboot."
+echo
